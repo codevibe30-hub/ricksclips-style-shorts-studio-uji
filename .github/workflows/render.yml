@@ -39,11 +39,11 @@ jobs:
             ~/blender
             studio/puppets/.browser
             cards
-          key: bakso-studio-v1-${{ hashFiles('studio/puppets/bakso_acting.ts', 'studio/puppets/cast.ts') }}
+          key: bakso-studio-v2-${{ hashFiles('studio/puppets/bakso_acting.ts', 'studio/puppets/cast.ts') }}
       - name: deps + blender + cards
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq libegl1 libgl1 libxkbcommon0 libsm6 libxfixes3 libxi6 ffmpeg unzip > /dev/null
+          sudo apt-get install -y -qq libegl1 libgl1 libxkbcommon0 libsm6 libxfixes3 libxi6 ffmpeg unzip libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libdrm2 libxcomposite1 libxdamage1 libxrandr2 libgbm1 libasound2t64 libpango-1.0-0 libcairo2 > /dev/null
           if [ ! -x ~/blender/blender ]; then
             mkdir -p ~/blender
             for u in               https://mirrors.ocf.berkeley.edu/blender/release/Blender4.5/blender-4.5.2-linux-x64.tar.xz               https://ftp.nluug.nl/pub/graphics/blender/release/Blender4.5/blender-4.5.2-linux-x64.tar.xz               https://download.blender.org/release/Blender4.5/blender-4.5.2-linux-x64.tar.xz               https://mirrors.ocf.berkeley.edu/blender/release/Blender4.5/blender-4.5.0-linux-x64.tar.xz ; do
@@ -53,7 +53,11 @@ jobs:
           fi
           ~/blender/blender --version | head -1
           if [ ! -f cards/mozo_stand.png ]; then
-            cd studio/puppets && npm install --no-audit --no-fund && node make.mjs bakso_acting.ts --out ../../cards --jobs 4
+            CHROME_BIN="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || true)"
+            echo "system chrome: $CHROME_BIN"; "$CHROME_BIN" --version || true
+            printf '#!/bin/sh\nexec "%s" --no-sandbox --disable-dev-shm-usage "$@"\n' "$CHROME_BIN" > /tmp/chrome-wrap.sh
+            chmod +x /tmp/chrome-wrap.sh
+            cd studio/puppets && npm install --no-audit --no-fund && STUDIO_CHROME=/tmp/chrome-wrap.sh node make.mjs bakso_acting.ts --out ../../cards --jobs 4
           fi
           ls cards | wc -l
 
