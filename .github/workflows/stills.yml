@@ -1,0 +1,49 @@
+name: stills
+on: workflow_dispatch
+jobs:
+  still:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        frame: [60, 300, 450, 800, 1050, 1300, 1550, 1750]
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 20}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/blender
+            studio/puppets/.browser
+            cards
+          key: bakso-studio-v1-${{ hashFiles('studio/puppets/bakso_acting.ts', 'studio/puppets/cast.ts') }}
+      - name: deps + blender + cards
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libegl1 libgl1 libxkbcommon0 libsm6 libxfixes3 libxi6 ffmpeg unzip > /dev/null
+          if [ ! -x ~/blender/blender ]; then
+            mkdir -p ~/blender
+            for u in               https://mirrors.ocf.berkeley.edu/blender/release/Blender4.5/blender-4.5.2-linux-x64.tar.xz               https://ftp.nluug.nl/pub/graphics/blender/release/Blender4.5/blender-4.5.2-linux-x64.tar.xz               https://download.blender.org/release/Blender4.5/blender-4.5.2-linux-x64.tar.xz               https://mirrors.ocf.berkeley.edu/blender/release/Blender4.5/blender-4.5.0-linux-x64.tar.xz ; do
+              echo "try $u"; curl -fL --retry 2 -o /tmp/blender.tar.xz "$u" && break
+            done
+            tar -xf /tmp/blender.tar.xz -C ~/blender --strip-components=1
+          fi
+          ~/blender/blender --version | head -1
+          if [ ! -f cards/mozo_stand.png ]; then
+            cd studio/puppets && npm install --no-audit --no-fund && node make.mjs bakso_acting.ts --out ../../cards --jobs 4
+          fi
+          ls cards | wc -l
+
+      - name: render still 540x960 spp48
+        run: |
+          mkdir -p stills
+          time ~/blender/blender -b --factory-startup --python build_bakso.py -- frames=${{ matrix.frame }} res=540x960 spp=48 out=stills
+          ls -lh stills/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: still-${{ matrix.frame }}
+          path: stills/
+          if-no-files-found: error

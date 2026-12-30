@@ -1,0 +1,71 @@
+name: render
+on: workflow_dispatch
+jobs:
+  chunk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {i: 0, from: 0, to: 91}
+          - {i: 1, from: 91, to: 182}
+          - {i: 2, from: 182, to: 273}
+          - {i: 3, from: 273, to: 364}
+          - {i: 4, from: 364, to: 454}
+          - {i: 5, from: 454, to: 544}
+          - {i: 6, from: 544, to: 634}
+          - {i: 7, from: 634, to: 724}
+          - {i: 8, from: 724, to: 814}
+          - {i: 9, from: 814, to: 904}
+          - {i: 10, from: 904, to: 994}
+          - {i: 11, from: 994, to: 1084}
+          - {i: 12, from: 1084, to: 1174}
+          - {i: 13, from: 1174, to: 1264}
+          - {i: 14, from: 1264, to: 1354}
+          - {i: 15, from: 1354, to: 1444}
+          - {i: 16, from: 1444, to: 1534}
+          - {i: 17, from: 1534, to: 1624}
+          - {i: 18, from: 1624, to: 1714}
+          - {i: 19, from: 1714, to: 1804}
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 20}
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/blender
+            studio/puppets/.browser
+            cards
+          key: bakso-studio-v1-${{ hashFiles('studio/puppets/bakso_acting.ts', 'studio/puppets/cast.ts') }}
+      - name: deps + blender + cards
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libegl1 libgl1 libxkbcommon0 libsm6 libxfixes3 libxi6 ffmpeg unzip > /dev/null
+          if [ ! -x ~/blender/blender ]; then
+            mkdir -p ~/blender
+            for u in               https://mirrors.ocf.berkeley.edu/blender/release/Blender4.5/blender-4.5.2-linux-x64.tar.xz               https://ftp.nluug.nl/pub/graphics/blender/release/Blender4.5/blender-4.5.2-linux-x64.tar.xz               https://download.blender.org/release/Blender4.5/blender-4.5.2-linux-x64.tar.xz               https://mirrors.ocf.berkeley.edu/blender/release/Blender4.5/blender-4.5.0-linux-x64.tar.xz ; do
+              echo "try $u"; curl -fL --retry 2 -o /tmp/blender.tar.xz "$u" && break
+            done
+            tar -xf /tmp/blender.tar.xz -C ~/blender --strip-components=1
+          fi
+          ~/blender/blender --version | head -1
+          if [ ! -f cards/mozo_stand.png ]; then
+            cd studio/puppets && npm install --no-audit --no-fund && node make.mjs bakso_acting.ts --out ../../cards --jobs 4
+          fi
+          ls cards | wc -l
+
+      - name: render window 1080x1920 spp48
+        run: |
+          mkdir -p frames out
+          time ~/blender/blender -b --factory-startup --python build_bakso.py -- from=${{ matrix.from }} to=${{ matrix.to }} res=1080x1920 spp=48 out=frames
+          ls frames | wc -l
+          ffmpeg -y -v error -framerate 30 -start_number ${{ matrix.from }} -i frames/f_%04d.png -c:v libx264 -crf 14 -pix_fmt yuv420p out/chunk-${{ matrix.i }}.mp4
+          ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames -of csv=p=0 out/chunk-${{ matrix.i }}.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ matrix.i }}
+          path: out/chunk-${{ matrix.i }}.mp4
+          if-no-files-found: error
